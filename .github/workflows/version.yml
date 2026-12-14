@@ -93,3 +93,6 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
+    # Für die Benachrichtigung des gemeinsamen PCM-Repositorys.
+    secrets:
+      PCM_REPOSITORY_DISPATCH_TOKEN: ${{ secrets.PCM_REPOSITORY_DISPATCH_TOKEN }}
