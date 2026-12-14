@@ -12,6 +12,9 @@ on:
     workflows: [Release]
     types: [completed]
   workflow_call:
+    secrets:
+      PCM_REPOSITORY_DISPATCH_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
