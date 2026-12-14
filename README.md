@@ -177,6 +177,8 @@ any other add-on:
    ```
    https://the78mole.github.io/KopperDigger/repository.json
    ```
+   (or `https://the78mole.github.io/KiCAD-Mole-Library/repository.json`, which
+   lists all of the78mole's plugins, KopperDigger and DiggerRouter, in one repository)
 3. Select the **KopperDigger** repository, pick **KopperDigger** under
    *Plugins*, click **Install**, then **Apply Pending Changes**
 4. Restart KiCAD. This is needed once after installing: on macOS and Linux the

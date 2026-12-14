@@ -65,3 +65,20 @@ jobs:
 
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: Gemeinsames PCM-Repository benachrichtigen
+        # Stößt in the78mole/KiCAD-Mole-Library den Workflow "PCM-Repository"
+        # an, der alle Plugins zu einem KiCad-Repository zusammenfasst. Ohne
+        # Secret entfällt der Schritt; dort läuft ohnehin alle 6 Stunden ein
+        # Abgleich. Ein Fehler hier macht das Release nicht ungültig.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PCM_REPOSITORY_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "PCM_REPOSITORY_DISPATCH_TOKEN nicht gesetzt, übersprungen."
+            exit 0
+          fi
+          gh api repos/the78mole/KiCAD-Mole-Library/dispatches \
+            -f event_type=pcm-update \
+            -f "client_payload[source]=$GITHUB_REPOSITORY"
