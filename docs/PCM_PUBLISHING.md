@@ -6,7 +6,7 @@ same release artifacts.
 | Channel | URL users add | Who publishes |
 |---|---|---|
 | Self-hosted repository (GitHub Pages) | `https://the78mole.github.io/KopperDigger/repository.json` | `pages.yml`, automatically after every tagged release |
-| Combined repository of all the78mole plugins | `https://the78mole.github.io/KiCAD-Mole-Library/repository.json` | [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library/tree/main/pcm) collects this repository's releases (`*.pcm-version.json`); `pages.yml` pings it via `repository_dispatch` if the secret `PCM_REPOSITORY_DISPATCH_TOKEN` is set, otherwise it picks new releases up within 6 hours |
+| Combined repository of all the78mole plugins | `https://the78mole.github.io/KiCAD-Mole-Library/repository.json` | [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library) collects this repository's releases (`*.pcm-version.json`); `pages.yml` pings it via `repository_dispatch` if the secret `PCM_REPOSITORY_DISPATCH_TOKEN` is set, otherwise it picks new releases up within 6 hours |
 | Official KiCad repository (listed by default) | none | merge request to [kicad/addons/metadata](https://gitlab.com/kicad/addons/metadata), reviewed by the KiCad team |
 
 ## Versions and tags
