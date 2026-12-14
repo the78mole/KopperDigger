@@ -8,6 +8,14 @@
 
 **`kidig-mcp` — the free AI-assisted PCB design server for KiCAD 10, a community fork of Konnect**
 
+[![CI](https://github.com/the78mole/KopperDigger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/the78mole/KopperDigger/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/the78mole/KopperDigger?label=release)](https://github.com/the78mole/KopperDigger/releases/latest)
+[![KiCad PCM](https://img.shields.io/badge/KiCad%20PCM-repository.json-314CB0)](https://the78mole.github.io/KiCAD-Mole-Library/repository.json)
+[![KiCad](https://img.shields.io/badge/KiCad-10-314CB0)](https://www.kicad.org/)
+[![License: AGPL-3.0](https://img.shields.io/github/license/the78mole/KopperDigger)](LICENSE)
+[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://renovatebot.com)
+[![Sourcery](https://img.shields.io/badge/Sourcery-Reviews-FF7A00)](https://sourcery.ai)
+
 </div>
 
 > [!NOTE]
