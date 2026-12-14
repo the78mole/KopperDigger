@@ -1,12 +1,13 @@
 # Publishing to KiCad's Plugin and Content Manager
 
-KopperDigger reaches KiCad users through two PCM channels. Both are fed by the
-same release artifacts.
+KopperDigger reaches KiCad users through three PCM channels, all fed by the
+same release artifacts. The combined repository is the one the README
+recommends to users.
 
 | Channel | URL users add | Who publishes |
 |---|---|---|
-| Self-hosted repository (GitHub Pages) | `https://the78mole.github.io/KopperDigger/repository.json` | `pages.yml`, automatically after every tagged release |
-| Combined repository of all the78mole plugins | `https://the78mole.github.io/KiCAD-Mole-Library/repository.json` | [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library) collects this repository's releases (`*.pcm-version.json`); `pages.yml` pings it via `repository_dispatch` if the secret `PCM_REPOSITORY_DISPATCH_TOKEN` is set, otherwise it picks new releases up within 6 hours |
+| Self-hosted single-plugin repository (GitHub Pages) | `https://the78mole.github.io/KopperDigger/repository.json` | `pages.yml`, automatically after every tagged release |
+| **Combined repository of all the78mole plugins (recommended)** | `https://the78mole.github.io/KiCAD-Mole-Library/repository.json` | [KiCAD-Mole-Library](https://github.com/the78mole/KiCAD-Mole-Library) collects this repository's releases (`*.pcm-version.json`); `pages.yml` pings it via `repository_dispatch` if the secret `PCM_REPOSITORY_DISPATCH_TOKEN` is set, otherwise it picks new releases up within 6 hours |
 | Official KiCad repository (listed by default) | none | merge request to [kicad/addons/metadata](https://gitlab.com/kicad/addons/metadata), reviewed by the KiCad team |
 
 ## Versions and tags
