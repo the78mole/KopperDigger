@@ -314,6 +314,7 @@ Tool-call failures are typed via the `ToolErrorKind` enum in `crates/kidig-core/
 | `mutation_outcome_uncertain` | A schematic edit committed, but immediate readback could not prove its requested result — carries `operation`, `path`, and `reason`; reload and inspect the named file before retrying because it may have changed |
 | `ambiguous_open_board` | KiCad answered, and its open-document list could not be read as a complete set of comparable board identities — carries `path`; neither the live nor the file path may run |
 | `invalid_configuration` | A KopperDigger preferences file (`config.json`, `.kidig-mcp/project.json`) exists but cannot be used — carries `path` and a `reason` starting `malformed_json:` or `unreadable:`; defaults are never substituted, because the next save would persist them over the user's settings |
+| `stale_kicad_libraries` | A library lookup failed because the running Flatpak KiCad's libraries were replaced by a Flatpak update: a deleted `/app/extensions/…` mount source in `/proc/self/mountinfo`, or a candidate library path (table entry or `KICAD<major>_SYMBOL_DIR`/`_FOOTPRINT_DIR`) that is a dangling symlink. Carries `library`, `dangling_paths`, `stale_mounts` and the global `table` read; registering the library again does not help, KiCad must be quit and restarted |
 | `handler_error` | Catch-all for unmigrated `anyhow::Error` returns |
 
 ### Producing structured errors in a handler

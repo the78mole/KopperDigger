@@ -457,6 +457,25 @@ on the host. KopperDigger detects both: the socket is a discovery candidate, and
 temp directory shared into the sandbox). Projects must lie somewhere the
 Flatpak can see, which by default is your home directory and `/media`.
 
+**Which global library tables are read** — KopperDigger reads the global
+`sym-lib-table`, `fp-lib-table` and `kicad_common.json` from KiCad's own
+configuration directory, found the way KiCad finds it. On Linux:
+`$KICAD_CONFIG_HOME`, else `$XDG_CONFIG_HOME/kicad` (inside the Flatpak this is
+`~/.var/app/org.kicad.KiCad/config/kicad`), else the newer of
+`~/.var/app/org.kicad.KiCad/config/kicad` (Flatpak KiCad, seen from outside the
+sandbox) and `~/.config/kicad`. Below that base the settings version of the
+running KiCad is used if present, otherwise the newest of `10.0`, `9.0`,
+`8.0`; an old `~/.config/kicad/9.0` never hides a Flatpak `10.0`. Windows
+(`%APPDATA%\kicad`) and macOS (`~/Library/Preferences/kicad`) are unchanged.
+`get_installation_info` (`kicad_config`) and `list_symbol_libraries` /
+`list_footprint_libraries` (`global_table`) report which table was read.
+
+**Libraries vanish after a Flatpak update** — updating Flatpak replaces
+`org.kicad.KiCad.Library.*` underneath a running KiCad, whose library links
+then point nowhere. KopperDigger reports this as `stale_kicad_libraries`
+(and `library_mounts.stale: true` in `get_installation_info`) instead of
+"library not found": quit KiCad completely and start it again.
+
 **Plugin server exits right after Start Server** — the dialog now shows the
 server's last output. The usual cause with transport `http`/`both` is a busy
 port: pick another **HTTP Address** (default `127.0.0.1:3000`) and point your

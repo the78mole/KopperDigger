@@ -1634,41 +1634,13 @@ mod arg_helper_tests {
 
 // ─── KiCAD config directory detection ────────────────────────────────────────
 
-/// Find the KiCAD user config directory by probing for installed version directories.
-/// Checks versions in descending order: 10.0, 9.0, 8.0, then bare "kicad".
+/// The KiCAD user settings directory holding the global `sym-lib-table`,
+/// `fp-lib-table` and `kicad_common.json`.
+///
+/// Resolved as KiCad does, including the Flatpak location; see
+/// [`crate::kicad_config`] for the order.
 pub fn kicad_config_dir() -> std::path::PathBuf {
-    let base = kicad_config_base();
-    let versions = ["10.0", "9.0", "8.0"];
-    for ver in &versions {
-        let dir = base.join(ver);
-        if dir.is_dir() {
-            return dir;
-        }
-    }
-    // Fallback: bare kicad dir or 10.0 (will be created on first use)
-    base.join("10.0")
-}
-
-/// Platform-specific base directory for KiCAD configs.
-fn kicad_config_base() -> std::path::PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        let appdata = std::env::var("APPDATA").unwrap_or_default();
-        std::path::PathBuf::from(appdata).join("kicad")
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let home = std::env::var("HOME").unwrap_or_default();
-        std::path::PathBuf::from(home)
-            .join("Library")
-            .join("Preferences")
-            .join("kicad")
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        let home = std::env::var("HOME").unwrap_or_default();
-        std::path::PathBuf::from(home).join(".config").join("kicad")
-    }
+    crate::kicad_config::resolve().dir
 }
 
 // ─── lib_symbols embedding ──────────────────────────────────────────────────
@@ -1681,15 +1653,66 @@ pub fn lib_symbol_not_found_error(
     src: &dyn kidig_schematic_editor::library::SymbolLibrarySource,
 ) -> CallToolResult {
     let library = lib_id.split(':').next().unwrap_or(lib_id);
-    let mut msg = if !kidig_schematic_editor::library::library_exists(library, src) {
+    let tables = src.searched_tables();
+    let global_table = tables
+        .last()
+        .cloned()
+        .unwrap_or_else(|| kicad_config_dir().join("sym-lib-table"));
+    let library_missing = !kidig_schematic_editor::library::library_exists(library, src);
+
+    // A running Flatpak KiCad whose libraries an update replaced looks exactly
+    // like an unregistered library. Registering it again cannot help, so this
+    // gets its own error kind and no registration advice.
+    if library_missing {
+        if let Some(evidence) = crate::kicad_config::stale_library_evidence(
+            library,
+            "symbols",
+            &src.candidates(library),
+        ) {
+            return evidence.into_tool_result(library, &global_table);
+        }
+    }
+
+    let tables_read = tables
+        .iter()
+        .map(|t| t.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let unresolved = if library_missing {
+        src.unresolved_registrations(library)
+    } else {
+        Vec::new()
+    };
+    let mut msg = if !unresolved.is_empty() {
+        // Registered, but the location is gone: say where, not "register it".
+        format!(
+            "Library '{}' is registered, but its location does not exist on disk: {} \
+             (lib_id '{}'). Fix the path, or the path variable it uses, in that table.",
+            library,
+            unresolved
+                .iter()
+                .map(|(uri, table)| format!("'{}' in {}", uri, table.display()))
+                .collect::<Vec<_>>()
+                .join(", "),
+            lib_id
+        )
+    } else if library_missing {
         // Naming only KICAD10_SYMBOL_DIR misleads when the library *is*
         // registered — the tables are the primary source.
         format!(
             "Library '{}' not found in the project or global sym-lib-table, nor as \
              '{}.kicad_symdir'/'{}.kicad_sym' in the installed KiCad symbol \
-             libraries (lib_id '{}'). Register it with register_symbol_library, \
-             or set KICAD10_SYMBOL_DIR for a non-standard install.",
-            library, library, library, lib_id
+             libraries (lib_id '{}'). Tables read: {}. Register it with \
+             register_symbol_library, or set KICAD10_SYMBOL_DIR for a non-standard install.",
+            library,
+            library,
+            library,
+            lib_id,
+            if tables_read.is_empty() {
+                global_table.display().to_string()
+            } else {
+                tables_read
+            }
         )
     } else {
         format!(
@@ -1983,6 +2006,7 @@ fn kicad_env_suffix(kind: &str) -> Option<&'static str> {
         "symbols" => Some("SYMBOL_DIR"),
         "footprints" => Some("FOOTPRINT_DIR"),
         "3dmodels" => Some("3DMODEL_DIR"),
+        "template" => Some("TEMPLATE_DIR"),
         _ => None,
     }
 }

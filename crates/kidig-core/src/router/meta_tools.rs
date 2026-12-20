@@ -297,8 +297,10 @@ pub fn meta_tool_descriptions_for(reload_enabled: bool) -> Vec<McpToolDescriptio
                 "Report read-only provenance for the KopperDigger process serving this call: build \
                  version and commit when available, executable path, conservatively detected \
                  install source, on-disk binary version, KiCad CLI version, redacted IPC \
-                 endpoint, proven newer-binary state, platform-specific restart guidance, and \
-                 whether installed skills, agents, and hooks match this build's bundle."
+                 endpoint, the KiCad config directory and global library tables in use, \
+                 stale Flatpak library mounts, proven newer-binary state, platform-specific \
+                 restart guidance, and whether installed skills, agents, and hooks match this \
+                 build's bundle."
                     .to_string(),
             input_schema: json!({
                 "type": "object",

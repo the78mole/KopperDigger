@@ -20,6 +20,20 @@ pub trait SymbolLibrarySource {
     /// table may map a nickname to any filename. Missing entries are skipped
     /// by callers.
     fn candidates(&self, nickname: &str) -> Vec<PathBuf>;
+
+    /// Library tables this source reads, most specific first. Only used to
+    /// explain a failed lookup.
+    fn searched_tables(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Table entries registering `nickname` whose location did not resolve
+    /// to anything on disk, as `(uri, table)`. Only used to explain a failed
+    /// lookup: a registered-but-missing library needs a different fix than an
+    /// unregistered one.
+    fn unresolved_registrations(&self, _nickname: &str) -> Vec<(String, PathBuf)> {
+        Vec::new()
+    }
 }
 
 impl<F> SymbolLibrarySource for F
