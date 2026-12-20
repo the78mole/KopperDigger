@@ -123,6 +123,9 @@ pub fn share_roots() -> Vec<PathBuf> {
             PathBuf::from("/opt/kicad/share/kicad"),
             PathBuf::from("/var/lib/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad"),
             PathBuf::from("/snap/kicad/current/usr/share/kicad"),
+            // Inside KiCad's Flatpak sandbox, where the PCM plugin runs, the
+            // stock libraries come from the org.kicad.KiCad.Library extension.
+            PathBuf::from("/app/extensions/Library"),
         ] {
             push_existing_unique(&mut roots, root);
         }

@@ -1412,6 +1412,20 @@ fn global_sym_lib_table() -> PathBuf {
     super::kicad_config_dir().join("sym-lib-table")
 }
 
+/// Which global table a listing read, and why that one: the KiCad config
+/// directory is resolved (Flatpak, `XDG_CONFIG_HOME`, ...), so a listing that
+/// silently read a stale table elsewhere would be indistinguishable from an
+/// empty one.
+fn global_table_report(table: &Path) -> serde_json::Value {
+    let resolution = crate::kicad_config::resolve();
+    json!({
+        "path": table.to_string_lossy(),
+        "exists": table.is_file(),
+        "config_dir_source": resolution.source,
+        "settings_version": resolution.version,
+    })
+}
+
 /// Directory of the structurally proven project that owns `file`, falling back
 /// to the file's own directory when it belongs to no project — a loose
 /// schematic keeps resolving against the tables beside it.
@@ -1510,6 +1524,29 @@ impl kidig_schematic_editor::library::SymbolLibrarySource for KiCadSymbolSource 
             out.push(base.join(format!("{}.kicad_sym", nickname)));
         }
         out
+    }
+
+    fn searched_tables(&self) -> Vec<PathBuf> {
+        let mut tables = Vec::new();
+        if let Some(dir) = &self.project_dir {
+            tables.push(dir.join("sym-lib-table"));
+        }
+        tables.push(global_sym_lib_table());
+        tables
+    }
+
+    fn unresolved_registrations(&self, nickname: &str) -> Vec<(String, PathBuf)> {
+        self.tables()
+            .iter()
+            .filter(|l| l["nickname"].as_str() == Some(nickname))
+            .filter(|l| l["path"].as_str().is_none_or(|p| !Path::new(p).exists()))
+            .map(|l| {
+                (
+                    l["uri"].as_str().unwrap_or_default().to_string(),
+                    PathBuf::from(l["table"].as_str().unwrap_or_default()),
+                )
+            })
+            .collect()
     }
 }
 
@@ -1631,6 +1668,9 @@ fn expand_lib_uri(uri: &str, kiprjmod: Option<&Path>) -> Option<PathBuf> {
         "symbols"
     } else if var.ends_with("_3DMODEL_DIR") {
         "3dmodels"
+    } else if var.ends_with("_TEMPLATE_DIR") {
+        // The default global tables point at `${KICAD<major>_TEMPLATE_DIR}`.
+        "template"
     } else {
         return None;
     };
@@ -1662,6 +1702,7 @@ fn flatten_lib_table(
     content: &str,
     depth: usize,
     kiprjmod: Option<&Path>,
+    table: &Path,
 ) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
 
@@ -1678,9 +1719,19 @@ fn flatten_lib_table(
                 );
                 continue;
             }
-            match expand_lib_uri(&uri, kiprjmod).map(std::fs::read_to_string) {
-                Some(Ok(nested)) => out.extend(flatten_lib_table(&nested, depth + 1, kiprjmod)),
-                _ => tracing::warn!("nested lib-table '{}' could not be read", uri),
+            let nested_path = expand_lib_uri(&uri, kiprjmod);
+            match nested_path
+                .as_deref()
+                .map(|p| (p, std::fs::read_to_string(p)))
+            {
+                Some((nested_path, Ok(nested))) => {
+                    out.extend(flatten_lib_table(&nested, depth + 1, kiprjmod, nested_path))
+                }
+                _ => tracing::warn!(
+                    "nested lib-table '{}' (from {}) could not be read",
+                    uri,
+                    table.display()
+                ),
             }
             continue;
         }
@@ -1688,6 +1739,8 @@ fn flatten_lib_table(
         if let Some(path) = expand_lib_uri(&uri, kiprjmod) {
             entry["path"] = json!(path.to_string_lossy());
         }
+        // Which file registered it, so a failed lookup can name the table.
+        entry["table"] = json!(table.to_string_lossy());
         out.push(entry);
     }
 
@@ -1711,7 +1764,7 @@ fn read_lib_table_checked(path: &Path) -> Result<Vec<serde_json::Value>, String>
         // table. For the global table the parent is KiCad's config dir, where
         // a ${KIPRJMOD} entry would be authoring error to begin with — the
         // expansion then simply fails its exists() check.
-        Ok(content) => Ok(flatten_lib_table(&content, 0, path.parent())),
+        Ok(content) => Ok(flatten_lib_table(&content, 0, path.parent(), path)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("Cannot read lib-table {}: {}", path.display(), e)),
     }
@@ -1802,7 +1855,7 @@ pub(crate) fn footprint_lib_nickname_for_dir(dir: &Path) -> Option<String> {
 pub(crate) fn resolve_footprint_path(
     reference: &str,
     project_dir: Option<&Path>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, FootprintPathError> {
     if !is_lib_id(reference) {
         // Check here rather than leaving it to the caller's read: an unchecked
         // path reaches the reader as a bare io::Error, which surfaces as
@@ -1814,7 +1867,8 @@ pub(crate) fn resolve_footprint_path(
                 "Footprint file not found: {}. Pass either a path to a .kicad_mod \
                  file or a Library:Footprint id (e.g. 'Resistor_SMD:R_0402').",
                 path.display()
-            ));
+            )
+            .into());
         }
         return Ok(path);
     }
@@ -1829,22 +1883,45 @@ pub(crate) fn resolve_footprint_path(
     }
     libs.extend(read_flat_lib_table(&global_fp_lib_table()));
 
+    let global_table = global_fp_lib_table();
+    // A running Flatpak KiCad whose libraries an update replaced looks like a
+    // missing library; say so instead of pointing at the table.
+    let stale = |candidates: &[PathBuf]| {
+        crate::kicad_config::stale_library_evidence(nick, "footprints", candidates).map(|e| {
+            FootprintPathError::Stale {
+                message: e.message(nick, &global_table),
+                result: e.into_tool_result(nick, &global_table),
+            }
+        })
+    };
+
     if let Some(lib) = libs.iter().find(|l| l["nickname"].as_str() == Some(nick)) {
+        let table = lib["table"].as_str().unwrap_or_default();
         let Some(dir) = lib["path"].as_str() else {
+            let uri = lib["uri"].as_str().unwrap_or("");
+            if let Some(stale) = stale(&[]) {
+                return Err(stale);
+            }
             return Err(format!(
-                "Library '{}' has an unresolvable URI '{}'",
-                nick,
-                lib["uri"].as_str().unwrap_or("")
-            ));
+                "Library '{}' has an unresolvable URI '{}' (registered in {}): the location \
+                 does not exist on disk. Fix the path, or the path variable it uses, in that table.",
+                nick, uri, table
+            )
+            .into());
         };
         let path = PathBuf::from(dir).join(&filename);
         if !path.is_file() {
+            if let Some(stale) = stale(std::slice::from_ref(&path)) {
+                return Err(stale);
+            }
             return Err(format!(
-                "Footprint '{}' not found in library '{}' (looked for {})",
+                "Footprint '{}' not found in library '{}' (looked for {}; library registered in {})",
                 fp_name,
                 nick,
-                path.display()
-            ));
+                path.display(),
+                table
+            )
+            .into());
         }
         return Ok(path);
     }
@@ -1857,6 +1934,9 @@ pub(crate) fn resolve_footprint_path(
         .collect();
     if let Some(path) = attempted.iter().find(|p| p.is_file()) {
         return Ok(path.clone());
+    }
+    if let Some(stale) = stale(&attempted) {
+        return Err(stale);
     }
 
     let known: Vec<&str> = libs
@@ -1878,8 +1958,14 @@ pub(crate) fn resolve_footprint_path(
                 .join(", ")
         )
     };
+    let mut tables_read: Vec<String> = Vec::new();
+    if let Some(project) = project_dir {
+        tables_read.push(project.join("fp-lib-table").display().to_string());
+    }
+    tables_read.push(global_table.display().to_string());
     Err(format!(
-        "Library '{}' not found in the project or global fp-lib-table ({} libraries known{}); {}",
+        "Library '{}' not found in the project or global fp-lib-table ({} libraries known{}; \
+         tables read: {}); {}",
         nick,
         libs.len(),
         if known.is_empty() {
@@ -1887,8 +1973,60 @@ pub(crate) fn resolve_footprint_path(
         } else {
             format!(", e.g. {}", known.join(", "))
         },
+        tables_read.join(", "),
         attempted_list
-    ))
+    )
+    .into())
+}
+
+/// Why a footprint reference did not resolve.
+#[derive(Debug)]
+pub(crate) enum FootprintPathError {
+    /// Not found, malformed, or registered at a missing location.
+    NotFound(String),
+    /// The running Flatpak KiCad's libraries were replaced by an update.
+    Stale {
+        message: String,
+        result: CallToolResult,
+    },
+}
+
+impl FootprintPathError {
+    /// Stable code for diagnostics that carry one.
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound(_) => "footprint_library_resolution_failed",
+            Self::Stale { .. } => "stale_kicad_libraries",
+        }
+    }
+
+    /// The tool result for a handler that fails on this error.
+    pub(crate) fn into_tool_result(self) -> CallToolResult {
+        match self {
+            Self::NotFound(message) => CallToolResult::error(message),
+            Self::Stale { result, .. } => result,
+        }
+    }
+}
+
+impl std::fmt::Display for FootprintPathError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound(message) | Self::Stale { message, .. } => f.write_str(message),
+        }
+    }
+}
+
+impl From<String> for FootprintPathError {
+    fn from(message: String) -> Self {
+        Self::NotFound(message)
+    }
+}
+
+impl From<FootprintPathError> for String {
+    fn from(error: FootprintPathError) -> Self {
+        error.to_string()
+    }
 }
 
 async fn handle_register_footprint_library(
@@ -1989,7 +2127,8 @@ async fn handle_list_footprint_libraries(
     Ok(CallToolResult::text(
         serde_json::to_string(&json!({
             "count": all_libs.len(),
-            "libraries": all_libs
+            "libraries": all_libs,
+            "global_table": global_table_report(&global_fp_lib_table()),
         }))
         .unwrap(),
     ))
@@ -2267,7 +2406,8 @@ async fn handle_list_symbol_libraries(
     Ok(CallToolResult::text(
         serde_json::to_string(&json!({
             "count": all_libs.len(),
-            "libraries": all_libs
+            "libraries": all_libs,
+            "global_table": global_table_report(&global_sym_lib_table()),
         }))
         .unwrap(),
     ))
@@ -4858,7 +4998,7 @@ async fn handle_get_footprint_info(
         .and_then(|p| p.parent().map(Path::to_path_buf));
     let path = match resolve_footprint_path(fp_path_str, project_dir.as_deref()) {
         Ok(p) => p,
-        Err(msg) => return Ok(CallToolResult::error(msg)),
+        Err(error) => return Ok(error.into_tool_result()),
     };
 
     let content = tokio::fs::read_to_string(&path).await?;
@@ -5429,7 +5569,7 @@ mod tests {
             &[("KiCad", "Table", &nested.to_string_lossy())],
         );
 
-        let libs = flatten_lib_table(&root, 0, None);
+        let libs = flatten_lib_table(&root, 0, None, Path::new("fp-lib-table"));
         assert_eq!(libs.len(), 1, "nested table not followed: {libs:?}");
         assert_eq!(libs[0]["nickname"], "Resistor_SMD");
         assert_eq!(
@@ -5454,7 +5594,7 @@ mod tests {
         .unwrap();
 
         let content = std::fs::read_to_string(&table).unwrap();
-        assert!(flatten_lib_table(&content, 0, None).is_empty());
+        assert!(flatten_lib_table(&content, 0, None, Path::new("fp-lib-table")).is_empty());
     }
 
     #[test]
@@ -5534,7 +5674,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("nope.kicad_mod");
         let err = resolve_footprint_path(&missing.to_string_lossy(), None)
-            .expect_err("a nonexistent path must not resolve");
+            .expect_err("a nonexistent path must not resolve")
+            .to_string();
         assert!(err.contains("nope.kicad_mod"), "must name the file: {err}");
         assert!(
             err.contains("Library:Footprint"),
@@ -5608,7 +5749,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let _env = footprint_dir_env(tmp.path());
         let err = resolve_footprint_path("NoSuchLib:R_1", Some(tmp.path()))
-            .expect_err("an unknown nickname must not resolve");
+            .expect_err("an unknown nickname must not resolve")
+            .to_string();
         assert!(err.contains("NoSuchLib"), "must name the library: {err}");
         assert!(
             err.contains("libraries known"),
@@ -10194,5 +10336,205 @@ mod required_argument_tests {
         assert!(result.is_error);
         assert_eq!(error_field(&result), "units[0].pins[1].name");
         assert!(!path.exists(), "no library may be created on rejection");
+    }
+}
+
+/// Global lib-tables follow KiCad's own configuration directory (XDG,
+/// Flatpak), and a running Flatpak KiCad that lost its libraries to an update
+/// is reported as such rather than as an unregistered library.
+#[cfg(test)]
+mod kicad_config_location_tests {
+    use super::*;
+    use crate::mcp::error::extract_error_kind;
+    use crate::mcp::protocol::ToolContent;
+    use crate::router::ToolRouter;
+    use crate::tools::ServerConfig;
+    use std::ffi::OsString;
+    use std::sync::Arc;
+
+    const VARS: [&str; 4] = [
+        "XDG_CONFIG_HOME",
+        "KICAD_CONFIG_HOME",
+        "KICAD10_SYMBOL_DIR",
+        "KICAD10_FOOTPRINT_DIR",
+    ];
+
+    /// Holds `KICAD_ENV_LOCK` and restores every variable it touched.
+    struct EnvGuard {
+        previous: Vec<(&'static str, Option<OsString>)>,
+        _lock: std::sync::MutexGuard<'static, ()>,
+    }
+
+    impl EnvGuard {
+        fn new() -> Self {
+            let lock = crate::tools::KICAD_ENV_LOCK
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let previous = VARS.iter().map(|v| (*v, std::env::var_os(v))).collect();
+            for v in VARS {
+                std::env::remove_var(v);
+            }
+            Self {
+                previous,
+                _lock: lock,
+            }
+        }
+
+        fn set(&self, name: &str, value: &Path) {
+            assert!(VARS.contains(&name), "{name} is not restored");
+            std::env::set_var(name, value);
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for (name, value) in &self.previous {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
+    fn test_ctx() -> ToolContext {
+        ToolContext::new(
+            ServerConfig {
+                kicad_cli: String::new(),
+                kicad_binary: String::new(),
+                ipc_address: String::new(),
+                project_dir: None,
+                jlcpcb_db_path: None,
+                auto_load_toolsets: false,
+                eager_toolsets: false,
+            },
+            Arc::new(ToolRouter::new()),
+        )
+    }
+
+    fn text(result: &CallToolResult) -> String {
+        match &result.content[0] {
+            ToolContent::Text { text } => text.clone(),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[tokio::test]
+    async fn global_registration_writes_the_table_below_xdg_config_home() {
+        let env = EnvGuard::new();
+        let xdg = tempfile::tempdir().unwrap();
+        let settings = xdg.path().join("kicad").join("10.0");
+        std::fs::create_dir_all(&settings).unwrap();
+        env.set("XDG_CONFIG_HOME", xdg.path());
+
+        let lib = xdg.path().join("Xdg_Probe_Lib.kicad_sym");
+        std::fs::write(&lib, "(kicad_symbol_lib)").unwrap();
+        let result = handle_register_symbol_library(
+            &json!({
+                "library_path": lib,
+                "nickname": "Xdg_Probe_Lib",
+                "scope": "global"
+            }),
+            &test_ctx(),
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error, "{}", text(&result));
+
+        let table = settings.join("sym-lib-table");
+        let written = std::fs::read_to_string(&table).expect("global table under XDG");
+        assert!(written.contains("Xdg_Probe_Lib"), "{written}");
+
+        // And the listing reads that same table and says so.
+        let listing = handle_list_symbol_libraries(&json!({"scope": "global"}), &test_ctx())
+            .await
+            .unwrap();
+        let listing: serde_json::Value = serde_json::from_str(&text(&listing)).unwrap();
+        assert_eq!(
+            listing["global_table"]["path"],
+            table.to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            listing["global_table"]["config_dir_source"],
+            "XDG_CONFIG_HOME"
+        );
+        let entry = &listing["libraries"][0];
+        assert_eq!(entry["nickname"], "Xdg_Probe_Lib");
+        assert_eq!(entry["table"], table.to_string_lossy().as_ref());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_kicad_symbol_dir_is_stale_not_unregistered() {
+        let env = EnvGuard::new();
+        let config = tempfile::tempdir().unwrap();
+        env.set("XDG_CONFIG_HOME", config.path());
+        let tmp = tempfile::tempdir().unwrap();
+        let link = tmp.path().join("symbols");
+        std::os::unix::fs::symlink(tmp.path().join("removed-by-update"), &link).unwrap();
+        env.set("KICAD10_SYMBOL_DIR", &link);
+
+        let src = KiCadSymbolSource::new(None);
+        let result = crate::tools::lib_symbol_not_found_error("Stale_Probe_Lib:R", &src);
+        let body = text(&result);
+        assert_eq!(
+            extract_error_kind(&result).as_deref(),
+            Some("stale_kicad_libraries"),
+            "{body}"
+        );
+        assert!(!body.contains("register_symbol_library"), "{body}");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            parsed["error"]["dangling_paths"][0],
+            link.to_string_lossy().as_ref()
+        );
+        assert!(parsed["error"]["table"]
+            .as_str()
+            .unwrap()
+            .starts_with(&*config.path().to_string_lossy()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_kicad_footprint_dir_is_stale_not_unregistered() {
+        let env = EnvGuard::new();
+        let config = tempfile::tempdir().unwrap();
+        env.set("XDG_CONFIG_HOME", config.path());
+        let tmp = tempfile::tempdir().unwrap();
+        let link = tmp.path().join("footprints");
+        std::os::unix::fs::symlink(tmp.path().join("removed-by-update"), &link).unwrap();
+        env.set("KICAD10_FOOTPRINT_DIR", &link);
+
+        let error = resolve_footprint_path("Stale_Probe_Lib:R_0402", None)
+            .expect_err("a dangling library dir must not resolve");
+        assert_eq!(error.code(), "stale_kicad_libraries");
+        let result = error.into_tool_result();
+        assert_eq!(
+            extract_error_kind(&result).as_deref(),
+            Some("stale_kicad_libraries")
+        );
+    }
+
+    #[test]
+    fn a_registered_but_missing_symbol_library_names_its_table_not_registration() {
+        let env = EnvGuard::new();
+        let config = tempfile::tempdir().unwrap();
+        env.set("XDG_CONFIG_HOME", config.path());
+        let project = tempfile::tempdir().unwrap();
+        let table = project.path().join("sym-lib-table");
+        std::fs::write(
+            &table,
+            "(sym_lib_table\n  (version 7)\n  (lib (name \"Gone_Probe_Lib\") (type \"KiCad\") \
+             (uri \"${KIPRJMOD}/gone/Gone_Probe_Lib.kicad_sym\") (options \"\") (descr \"\"))\n)\n",
+        )
+        .unwrap();
+
+        let src = KiCadSymbolSource::new(Some(project.path().to_path_buf()));
+        let result = crate::tools::lib_symbol_not_found_error("Gone_Probe_Lib:R", &src);
+        let body = text(&result);
+        assert!(body.contains("is registered"), "{body}");
+        assert!(body.contains(&*table.to_string_lossy()), "{body}");
+        assert!(!body.contains("register_symbol_library"), "{body}");
     }
 }

@@ -130,6 +130,16 @@ pub enum ToolErrorKind {
     /// over the user's own settings (#580). `reason` starts with
     /// `malformed_json:` or `unreadable:`.
     InvalidConfiguration { path: String, reason: String },
+    /// A library could not be read because the running KiCad's Flatpak
+    /// libraries were replaced by an update (deleted `/app/extensions` mount
+    /// sources or dangling library symlinks). Registering the library again
+    /// does not help; KiCad must be quit and restarted.
+    StaleKicadLibraries {
+        library: String,
+        dangling_paths: Vec<String>,
+        stale_mounts: Vec<String>,
+        table: String,
+    },
     /// Catch-all for handler `anyhow::Error` that hasn't been migrated yet.
     /// Eventually each variant above subsumes a subset of these.
     HandlerError { reason: String },
@@ -172,6 +182,7 @@ impl ToolErrorKind {
             Self::UnsafeFileFallback { .. } => "unsafe_file_fallback",
             Self::AmbiguousOpenBoard { .. } => "ambiguous_open_board",
             Self::InvalidConfiguration { .. } => "invalid_configuration",
+            Self::StaleKicadLibraries { .. } => "stale_kicad_libraries",
             Self::HandlerError { .. } => "handler_error",
             Self::IpcOutcomeUnknown { .. } => "ipc_outcome_unknown",
             Self::IpcBatchRecovered { .. } => "ipc_batch_recovered",

@@ -638,10 +638,10 @@ fn plan_updates(
             board_path.parent(),
         ) {
             Ok(path) => path,
-            Err(message) => {
+            Err(error) => {
                 diagnostics.push(UpdateDiagnostic {
-                    code: "footprint_library_resolution_failed".to_string(),
-                    message,
+                    code: error.code().to_string(),
+                    message: error.to_string(),
                     reference: Some(candidate.reference),
                 });
                 continue;

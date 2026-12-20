@@ -77,7 +77,7 @@ pub(crate) fn resolve_footprint_file(lib_id: &str, board_path: &Path) -> anyhow:
         anyhow::bail!("footprint must use a non-empty Library:Footprint identifier");
     }
     super::library::resolve_footprint_path(lib_id, board_path.parent())
-        .map_err(|message| anyhow::anyhow!(message))
+        .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 
 /// Structured rejection for any back-side (`B.*`) placement layer.

@@ -327,6 +327,41 @@ Windows, `~/Library/Application Support/kidig-mcp/config.json` on macOS and
 A save that ends in `mutation_outcome_uncertain` could not prove what is on
 disk. Read the file before retrying; do not assume nothing was written.
 
+## `stale_kicad_libraries`, or stock libraries missing after a Flatpak update
+
+A Flatpak update replaces `org.kicad.KiCad.Library.{Symbols,Footprints,Templates,Packages3D}`
+on disk. A KiCad that was running during the update keeps the old, deleted
+deployment mounted: `/proc/self/mountinfo` shows its `/app/extensions/Library/…`
+mounts with a source under `/var/lib/flatpak/.removed/…` or ending in
+`//deleted`, and the links in `/app/extensions/Library/symbols` point nowhere.
+Every stock library then looks unregistered.
+
+KopperDigger answers such a lookup with `error.kind: "stale_kicad_libraries"`,
+naming the dangling paths, the deleted mounts and the global table it read.
+`get_installation_info` reports the same check under `library_mounts`
+(`status` is `checked`, `not_applicable` outside the Flatpak sandbox, or
+`unavailable` when the mount table could not be read, which is not a pass).
+
+Fix: quit KiCad completely (all windows, including the project manager) and
+start it again; then restart the plugin server. Registering the library again
+does not help.
+
+## Global library tables come from the wrong KiCad version or location
+
+KopperDigger reads the global `sym-lib-table`, `fp-lib-table` and
+`kicad_common.json` from KiCad's settings directory, resolved as KiCad does
+(Linux: `$KICAD_CONFIG_HOME`, else `$XDG_CONFIG_HOME/kicad`, else the newer of
+the Flatpak location `~/.var/app/org.kicad.KiCad/config/kicad` and
+`~/.config/kicad`; then the running KiCad's settings version, else the newest
+of 10.0, 9.0, 8.0). `get_installation_info` → `kicad_config` shows the chosen
+directory, its source and every candidate considered; `list_symbol_libraries`
+and `list_footprint_libraries` name the table under `global_table`, and each
+library entry carries the `table` that registered it.
+
+If the wrong directory is chosen (for example `XDG_CONFIG_HOME` is exported on
+the host while KiCad runs as a Flatpak), set `KICAD_CONFIG_HOME` to the KiCad
+config base, e.g. `~/.var/app/org.kicad.KiCad/config/kicad`.
+
 ## An older schematic-to-PCB sync left extra unnamed pads
 
 KopperDigger versions v0.4.0 through v0.6.1 could rewrite each drawing shape inside

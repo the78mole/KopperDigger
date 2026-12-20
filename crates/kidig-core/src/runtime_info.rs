@@ -59,6 +59,8 @@ pub(crate) async fn collect(
         (None, None) => VersionProbe::not_found(),
     };
 
+    let library_mounts = crate::kicad_config::check_library_mounts();
+
     let ipc_endpoint = if config.ipc_address.trim().is_empty() {
         None
     } else {
@@ -107,8 +109,14 @@ pub(crate) async fn collect(
             "endpoint": ipc_endpoint,
         },
         "configuration": configuration_block(resolution),
+        "kicad_config": crate::kicad_config::resolve().to_json(),
+        "library_mounts": library_mounts.to_json(),
         "guidance": guidance_block(guidance),
-        "restart_guidance": restart_guidance(installation.name, newer_than_running),
+        "restart_guidance": restart_guidance(
+            installation.name,
+            newer_than_running,
+            library_mounts.is_stale(),
+        ),
     })
 }
 
@@ -371,8 +379,18 @@ fn stable_version_cmp(candidate: &str, running: &str) -> Option<Ordering> {
     Some(stable_triplet(candidate)?.cmp(&stable_triplet(running)?))
 }
 
-fn restart_guidance(source: &str, newer_than_running: Option<bool>) -> Vec<String> {
+fn restart_guidance(
+    source: &str,
+    newer_than_running: Option<bool>,
+    stale_kicad_libraries: bool,
+) -> Vec<String> {
     let mut guidance = Vec::new();
+    if stale_kicad_libraries {
+        guidance.push(format!(
+            "{} See library_mounts for the deleted mounts.",
+            crate::kicad_config::STALE_LIBRARIES_MESSAGE
+        ));
+    }
     if newer_than_running == Some(true) {
         guidance.push(
             "A newer binary is proven at the serving executable path; restart the process before relying on the new build."
@@ -554,7 +572,7 @@ mod tests {
 
     #[test]
     fn restart_guidance_names_the_current_platform() {
-        let guidance = restart_guidance("unknown", None).join("\n");
+        let guidance = restart_guidance("unknown", None, false).join("\n");
         #[cfg(target_os = "windows")]
         assert!(guidance.contains("Windows:"));
         #[cfg(target_os = "macos")]
