@@ -10489,10 +10489,14 @@ mod kicad_config_location_tests {
             parsed["error"]["dangling_paths"][0],
             link.to_string_lossy().as_ref()
         );
-        assert!(parsed["error"]["table"]
-            .as_str()
-            .unwrap()
-            .starts_with(&*config.path().to_string_lossy()));
+        // Not `config`: macOS ignores XDG_CONFIG_HOME.
+        assert_eq!(
+            parsed["error"]["table"],
+            kicad_config_dir()
+                .join("sym-lib-table")
+                .to_string_lossy()
+                .as_ref()
+        );
     }
 
     #[cfg(unix)]
