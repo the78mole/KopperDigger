@@ -372,7 +372,7 @@ fn document_lock_name(canonical_parent: &OsStr, file_name: &OsStr) -> String {
     hasher.update(b"kidig-mcp-document-lock-v1\0");
     hash_native_os_str(&mut hasher, canonical_parent);
     hash_native_os_str(&mut hasher, file_name);
-    format!("{:x}.lock", hasher.finalize())
+    format!("{}.lock", crate::hex_lower(hasher.finalize()))
 }
 
 #[cfg(unix)]
@@ -1323,7 +1323,7 @@ mod atomic_write_tests {
         let path = dir.path().join("board.kicad_pcb");
         std::fs::write(&path, "seed").unwrap();
 
-        let bytes = [b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h'];
+        let bytes = *b"abcdefgh";
         std::thread::scope(|s| {
             for b in bytes {
                 let path = path.clone();

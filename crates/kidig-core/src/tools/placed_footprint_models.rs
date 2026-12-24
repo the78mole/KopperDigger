@@ -308,7 +308,7 @@ fn models_revision(board: &std::path::Path, snapshot: &IpcFootprint3DModelSnapsh
     hasher.update(snapshot.kiid.as_bytes());
     hasher.update([0]);
     hasher.update(serde_json::to_vec(&snapshot.models).expect("model snapshots serialize"));
-    format!("{:x}", hasher.finalize())
+    kidig_sexp::hex_lower(hasher.finalize())
 }
 
 fn snapshot_result(

@@ -44,7 +44,7 @@ pub fn design_state_hash(project_dir: &Path) -> Result<(String, Vec<String>)> {
         hasher.update(normalize_eol(&content));
         hasher.update([0]);
     }
-    Ok((format!("{:x}", hasher.finalize()), files))
+    Ok((kidig_sexp::hex_lower(hasher.finalize()), files))
 }
 
 fn collect_design_files(root: &Path) -> Result<Vec<String>> {

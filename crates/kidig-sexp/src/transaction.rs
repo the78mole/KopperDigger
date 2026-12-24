@@ -201,10 +201,12 @@ mod journal_path_serde {
         }
         encoded
             .as_bytes()
-            .chunks_exact(2)
-            .map(|pair| {
-                let high = hex_digit(pair[0])?;
-                let low = hex_digit(pair[1])?;
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[high, low]| {
+                let high = hex_digit(high)?;
+                let low = hex_digit(low)?;
                 Ok((high << 4) | low)
             })
             .collect()
@@ -256,8 +258,10 @@ mod journal_path_serde {
             ));
         }
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_le_bytes(pair))
             .collect();
         Ok(std::ffi::OsString::from_wide(&units).into())
     }

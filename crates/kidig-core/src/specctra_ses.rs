@@ -544,7 +544,9 @@ fn parse_network(
                     )?;
                     let width_mm = width_um / UM_PER_MM;
                     let points = data[2..]
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|pair| {
                             let x_um =
                                 scaled(number_text(pair[0], "path x")?, resolution, "path x")?;
@@ -841,7 +843,7 @@ fn canonical_existing(path: &Path) -> Result<std::path::PathBuf> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    kidig_sexp::hex_lower(Sha256::digest(bytes))
 }
 
 #[cfg(test)]

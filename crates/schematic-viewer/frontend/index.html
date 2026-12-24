@@ -431,7 +431,7 @@
       const opt = document.createElement('option');
       opt.value = s.file;
       // Plain spaces collapse to a single space inside <option> text (normal HTML whitespace rules apply even here), so indentation below uses non-breaking spaces, not regular ones, to actually show up.
-      const indent = '    '.repeat(s.depth);
+      const indent = '\u00a0\u00a0\u00a0\u00a0'.repeat(s.depth);
       const marker = s.depth > 0 ? '└─ ' : ''; // box-drawing tree marker
       opt.textContent = indent + marker + s.name;
       sheetSelector.appendChild(opt);

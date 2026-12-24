@@ -164,7 +164,7 @@ pub struct SvgLogo {
 /// single-color silkscreen/copper logo import.
 pub fn extract_polygons(svg_content: &str) -> anyhow::Result<SvgLogo> {
     let opt = usvg::Options::default();
-    let tree = usvg::Tree::from_str(svg_content, &opt)
+    let tree = usvg::Tree::from_str(svg_content, &opt, &usvg::Resolvers::default())
         .map_err(|e| anyhow::anyhow!("Failed to parse SVG: {e}"))?;
 
     let size = tree.size();

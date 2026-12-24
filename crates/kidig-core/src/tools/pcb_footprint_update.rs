@@ -707,7 +707,7 @@ fn plan_updates(
         coverage.changed.planned = 0;
         return UpdatePlan {
             status: PlanStatus::Conflict,
-            plan_revision: format!("{:x}", hasher.finalize()),
+            plan_revision: kidig_sexp::hex_lower(hasher.finalize()),
             coverage,
             changes,
             diagnostics,
@@ -722,7 +722,7 @@ fn plan_updates(
     };
     UpdatePlan {
         status,
-        plan_revision: format!("{:x}", hasher.finalize()),
+        plan_revision: kidig_sexp::hex_lower(hasher.finalize()),
         coverage,
         changes,
         diagnostics,

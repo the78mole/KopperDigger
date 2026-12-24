@@ -15,7 +15,7 @@ use resvg::{tiny_skia, usvg};
 /// compared before a baseline diff is trusted. The version half MUST move
 /// with the exact pins in the workspace manifest — a resvg bump that changes
 /// antialiasing by one ulp per edge would otherwise read as design drift.
-pub const RENDERER_ID: &str = "resvg-0.48.1";
+pub const RENDERER_ID: &str = "resvg-0.51.0";
 
 /// A rasterized image plus the facts a caller reports about it.
 #[derive(Debug)]
@@ -41,9 +41,10 @@ pub fn svg_to_png(svg: &[u8], width_px: u32) -> Result<Rendered> {
     }
 
     let options = usvg::Options::default();
-    let tree = usvg::Tree::from_data(svg, &options).context("SVG did not parse")?;
+    let tree = usvg::Tree::from_data(svg, &options, &usvg::Resolvers::default())
+        .context("SVG did not parse")?;
 
-    // usvg resolves text during parsing against options.fontdb (empty here).
+    // usvg resolves text during parsing against the font resolver (the default has no fonts).
     // A VISIBLE text node is a determinism hazard; refuse it. Invisible
     // (opacity 0) text, which kicad-cli emits for searchability alongside
     // its stroke-font paths, paints nothing regardless of fonts.
@@ -219,6 +220,19 @@ mod tests {
     use super::*;
 
     const RECT_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="10" y="10" width="30" height="20" fill="#112233"/></svg>"##;
+
+    /// A resvg bump that leaves the id behind reports renderer changes as
+    /// design drift, so the id must match the pin in the workspace manifest.
+    #[test]
+    fn renderer_id_matches_the_pinned_resvg_version() {
+        let version = RENDERER_ID.strip_prefix("resvg-").unwrap();
+        let pin = format!("resvg = \"={version}\"");
+        let manifest = include_str!("../../../Cargo.toml");
+        assert!(
+            manifest.lines().any(|line| line == pin),
+            "RENDERER_ID is {RENDERER_ID}, but the workspace manifest has no `{pin}`"
+        );
+    }
 
     #[test]
     fn renders_a_rect_at_requested_width() {
