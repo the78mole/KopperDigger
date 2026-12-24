@@ -380,7 +380,7 @@ async fn handle_baseline_set(
     std::fs::write(&png_path, &rendered.png)?;
 
     use sha2::Digest as _;
-    let source_sha256 = format!("{:x}", sha2::Sha256::digest(&source_bytes));
+    let source_sha256 = kidig_sexp::hex_lower(sha2::Sha256::digest(&source_bytes));
     let meta = json!({
         "sheet": sch_path.display().to_string(),
         "source_sha256": source_sha256,
@@ -449,7 +449,7 @@ async fn handle_baseline_compare(
 
     let source_bytes = std::fs::read(&sch_path)?;
     use sha2::Digest as _;
-    let current_sha = format!("{:x}", sha2::Sha256::digest(&source_bytes));
+    let current_sha = kidig_sexp::hex_lower(sha2::Sha256::digest(&source_bytes));
     let source_changed = meta["source_sha256"] != json!(current_sha);
 
     // Compare at the BASELINE's width so pixel counts stay commensurable.

@@ -1635,7 +1635,7 @@ fn non_negative_um(value: Option<f64>, label: &str) -> Result<i64> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    kidig_sexp::hex_lower(Sha256::digest(bytes))
 }
 
 #[cfg(test)]

@@ -41,9 +41,10 @@ pub fn svg_to_png(svg: &[u8], width_px: u32) -> Result<Rendered> {
     }
 
     let options = usvg::Options::default();
-    let tree = usvg::Tree::from_data(svg, &options).context("SVG did not parse")?;
+    let tree = usvg::Tree::from_data(svg, &options, &usvg::Resolvers::default())
+        .context("SVG did not parse")?;
 
-    // usvg resolves text during parsing against options.fontdb (empty here).
+    // usvg resolves text during parsing against the font resolver (the default has no fonts).
     // A VISIBLE text node is a determinism hazard; refuse it. Invisible
     // (opacity 0) text, which kicad-cli emits for searchability alongside
     // its stroke-font paths, paints nothing regardless of fonts.

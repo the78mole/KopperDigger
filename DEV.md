@@ -385,7 +385,7 @@ The router is defined in `crates/kidig-core/src/router/mod.rs`.
 
 ## Build Requirements
 
-- Rust toolchain pinned by [`rust-toolchain.toml`](rust-toolchain.toml) (currently 1.96.0) —
+- Rust toolchain pinned by [`rust-toolchain.toml`](rust-toolchain.toml) (currently 1.100.1) —
   rustup picks it up automatically, and CI compiles with the same version. The pinned
   version IS the MSRV: bump it deliberately, in its own commit, after running the full
   local gate on the new version.

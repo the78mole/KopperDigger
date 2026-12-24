@@ -3,6 +3,7 @@ pub mod bounds;
 pub mod command;
 pub mod error;
 pub mod geometry;
+pub mod hex;
 pub mod layers;
 pub mod net;
 pub mod parser;
@@ -16,6 +17,7 @@ pub use command::{
 };
 pub use error::SexpError;
 pub use geometry::{transform_direction, transform_pin, PinTransform};
+pub use hex::hex_lower;
 pub use parser::{parse_sexp, SexpNode};
 pub use transaction::{
     abandon_file_transaction, commit_file_transaction, inspect_file_transactions,

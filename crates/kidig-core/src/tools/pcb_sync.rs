@@ -1057,14 +1057,14 @@ fn plan_revision(netlist_source: &str, board: &BoardState) -> String {
         hasher.update(net.as_bytes());
         hasher.update(count.to_le_bytes());
     }
-    format!("{:x}", hasher.finalize())
+    kidig_sexp::hex_lower(hasher.finalize())
 }
 
 fn refresh_revision_with_staging(plan: &mut SyncPlan) {
     let mut hasher = Sha256::new();
     hasher.update(plan.plan_revision.as_bytes());
     hasher.update(serde_json::to_vec(&plan.changes).expect("planned changes serialize"));
-    plan.plan_revision = format!("{:x}", hasher.finalize());
+    plan.plan_revision = kidig_sexp::hex_lower(hasher.finalize());
 }
 
 fn parse_exported_netlist(source: &str) -> Result<ExportedDesign> {

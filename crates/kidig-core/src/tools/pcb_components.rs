@@ -2898,7 +2898,7 @@ fn repair_plan_revision(
         hasher.update(reference.as_bytes());
         hasher.update(source);
     }
-    format!("{:x}", hasher.finalize())
+    kidig_sexp::hex_lower(hasher.finalize())
 }
 
 async fn handle_repair_corrupted_footprints(
