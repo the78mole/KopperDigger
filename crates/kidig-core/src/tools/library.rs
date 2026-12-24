@@ -10492,7 +10492,7 @@ mod kicad_config_location_tests {
         // Not `config`: macOS ignores XDG_CONFIG_HOME.
         assert_eq!(
             parsed["error"]["table"],
-            kicad_config_dir()
+            crate::tools::kicad_config_dir()
                 .join("sym-lib-table")
                 .to_string_lossy()
                 .as_ref()
